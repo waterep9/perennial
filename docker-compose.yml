@@ -1,0 +1,29 @@
+services:
+  perennial:
+    build: .
+    image: perennial:0.1.0
+    container_name: perennial-api
+    ports:
+      - "8080:8080"
+    environment:
+      PERENNIAL_DATA_DIR: /app/data
+      PERENNIAL_RATE_LIMIT: "50"
+      PERENNIAL_RATE_BURST: "100"
+      PERENNIAL_SWEEP_INTERVAL: "0.5"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  # 演示用 worker：真实部署时应该独立扩缩容，并且只给 worker 作用域的 Key
+  worker:
+    build: .
+    image: perennial:0.1.0
+    container_name: perennial-worker
+    command: ["perennial", "worker", "--worker-id", "compose-w1"]
+    environment:
+      PERENNIAL_DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - perennial
+    restart: unless-stopped

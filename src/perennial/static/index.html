@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Perennial · 工作流编排控制台</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%232f5bea'/><path d='M4 8h8M8 4v8' stroke='white' stroke-width='1.6'/></svg>" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><b>Perennial</b><span>持久化工作流编排 · 事件溯源 + 确定性重放</span></div>
+  <nav class="tabs" id="tabs">
+    <button data-view="overview" class="active">总览</button>
+    <button data-view="instances">实例</button>
+    <button data-view="defs">定义</button>
+    <button data-view="tasks">任务</button>
+    <button data-view="audit">审计</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="token-box">
+    <input id="token" type="password" placeholder="API Key" autocomplete="off" />
+    <button class="btn" id="btn-connect">连接</button>
+  </div>
+</header>
+
+<main>
+  <section class="view active" id="view-overview">
+    <div class="cards" id="overview-cards"></div>
+    <div class="panel">
+      <h2>引擎说明
+        <span class="right"><span class="legend">
+          <span>● 步骤相位来自事件重放</span><span>● 定时器/超时由巡检线程驱动</span>
+        </span></span>
+      </h2>
+      <div class="body">
+        <div class="kv" style="grid-template-columns:120px 1fr">
+          <dt>执行模型</dt><dd>工作流实例 = 一条事件历史；引擎每次只做「重放 → 决策 → 追加事件」，因此任何一步都可以中断后从历史恢复。</dd>
+          <dt>活动执行</dt><dd>worker 通过租约领取任务，上报成功/失败；租约过期自动回收重排，重复上报被拒。</dd>
+          <dt>失败处理</dt><dd>指数退避重试 → on_error 策略（fail / continue）→ 逆序补偿（Saga）→ 终态失败。</dd>
+          <dt>人工介入</dt><dd>signal 步骤可无限等待或按超时降级；控制台或 API 均可投递信号。</dd>
+          <dt>版本策略</dt><dd>实例固定启动时的定义版本，后续发布新版本不影响在途实例。</dd>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-instances">
+    <div class="toolbar">
+      <select id="filter-status">
+        <option value="">全部状态</option>
+        <option value="running">running</option>
+        <option value="completed">completed</option>
+        <option value="failed">failed</option>
+        <option value="canceled">canceled</option>
+      </select>
+      <input id="filter-workflow" type="text" placeholder="按工作流过滤" />
+      <button class="btn" id="btn-refresh-instances">刷新</button>
+      <span class="muted" id="instances-count"></span>
+    </div>
+    <div class="split">
+      <div class="panel" style="margin-top:12px">
+        <h2>实例列表</h2>
+        <div class="body flush scroll">
+          <table>
+            <thead><tr><th>实例</th><th>工作流</th><th>状态</th><th>创建</th></tr></thead>
+            <tbody id="instances-body"></tbody>
+          </table>
+          <div class="empty" id="instances-empty" hidden>暂无实例</div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:12px">
+        <h2>实例详情 <span class="right" id="detail-actions"></span></h2>
+        <div class="body flush" id="detail-body">
+          <div class="empty">从左侧选择一个实例</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-defs">
+    <div class="toolbar">
+      <button class="btn" id="btn-refresh-defs">刷新</button>
+      <span class="muted">定义发布后不可变，实例启动时固定版本</span>
+    </div>
+    <div class="split">
+      <div class="panel" style="margin-top:12px">
+        <h2>工作流定义</h2>
+        <div class="body flush">
+          <table>
+            <thead><tr><th>名称</th><th>已发布</th><th>版本数</th></tr></thead>
+            <tbody id="defs-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:12px">
+        <h2>DSL 预览</h2>
+        <div class="body" id="def-detail"><div class="empty">选择左侧工作流</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-tasks">
+    <div class="toolbar">
+      <select id="filter-task-status">
+        <option value="">全部</option>
+        <option value="pending">pending</option>
+        <option value="leased">leased</option>
+        <option value="completed">completed</option>
+        <option value="failed">failed</option>
+        <option value="timedout">timedout</option>
+      </select>
+      <button class="btn" id="btn-refresh-tasks">刷新</button>
+    </div>
+    <div class="panel">
+      <h2>活动任务队列</h2>
+      <div class="body flush scroll">
+        <table>
+          <thead><tr><th>任务</th><th>活动</th><th>尝试</th><th>状态</th><th>可见时间</th><th>租约</th></tr></thead>
+          <tbody id="tasks-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-audit">
+    <div class="toolbar">
+      <button class="btn" id="btn-refresh-audit">刷新</button>
+      <button class="btn primary" id="btn-verify-audit">校验哈希链</button>
+      <span class="muted" id="audit-verdict"></span>
+    </div>
+    <div class="panel">
+      <h2>审计链（哈希串联，任何一条被改写都会导致校验失败）</h2>
+      <div class="body flush scroll">
+        <table>
+          <thead><tr><th>#</th><th>时间</th><th>操作者</th><th>动作</th><th>对象</th><th>哈希</th></tr></thead>
+          <tbody id="audit-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
