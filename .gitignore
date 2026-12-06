@@ -10,4 +10,6 @@ data/
 *.db-wal
 *.db-shm
 *.token
+# 本地截图与临时产物（docs 下的界面截图要进仓库）
 *.png
+!docs/*.png
